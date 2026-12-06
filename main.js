@@ -42,6 +42,25 @@
     document.querySelectorAll('.reveal').forEach(function (el) { el.classList.add('in'); });
   }
 
+  // Scroll progress, back-to-top button
+  var bar = document.getElementById('progress'), totop = document.getElementById('totop'), tick = false;
+  function onScroll() {
+    var max = root.scrollHeight - innerHeight;
+    bar.style.transform = 'scaleX(' + (max > 0 ? Math.min(scrollY / max, 1) : 0) + ')';
+    totop.classList.toggle('show', scrollY > 600);
+    tick = false;
+  }
+  addEventListener('scroll', function () { if (!tick) { tick = true; requestAnimationFrame(onScroll); } }, { passive: true });
+  onScroll();
+
+  // Copy email
+  document.querySelectorAll('.copy').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var done = function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy).then(done, done); else done();
+    });
+  });
+
   // Hide the conference notice after its date
   var note = document.getElementById('notice');
   if (note && new Date() > new Date(note.dataset.until)) note.hidden = true;
@@ -52,7 +71,7 @@
   if (!cv || !cv.getContext) return;
   var ctx = cv.getContext('2d'), N = 320, W = 0, H = 170, dpr = 1;
   var mu = [0, 1.6, -1.6], sd = [0.5, 0.9, 0.9], P = 0.985;
-  var s = 0, ys = [], zs = [], bs = [], belief = [1, 0, 0];
+  var s = 0, ys = [], zs = [], bs = [], belief = [1, 0, 0], hx = null, names = ['baseline', 'regime A', 'regime B'];
 
   function gauss() { var u = 1 - Math.random(), v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
   function pdf(y, k) { var z = (y - mu[k]) / sd[k]; return Math.exp(-0.5 * z * z) / sd[k]; }
@@ -87,7 +106,19 @@
     ctx.strokeStyle = accent; ctx.lineWidth = 1.8; ctx.beginPath();
     for (i = 0; i < bs.length; i++) { var yy = H - 6 - bs[i] * 40; i ? ctx.lineTo(i * dx, yy) : ctx.moveTo(i * dx, yy); }
     ctx.stroke();
+    if (hx !== null && ys[hx] !== undefined) {
+      var px = hx * dx, right = px > W - 170, label = names[zs[hx]] + ' · belief ' + bs[hx].toFixed(2);
+      ctx.strokeStyle = accent; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+      ctx.font = '12px ui-monospace, Menlo, monospace'; ctx.fillStyle = css('--text');
+      ctx.textAlign = right ? 'right' : 'left'; ctx.fillText(label, px + (right ? -8 : 8), 14);
+    }
   }
+
+  cv.addEventListener('pointermove', function (e) {
+    var r = cv.getBoundingClientRect();
+    hx = Math.max(0, Math.min(N - 1, Math.round((e.clientX - r.left) / r.width * (N - 1)))); draw();
+  });
+  cv.addEventListener('pointerleave', function () { hx = null; draw(); });
 
   size();
   for (var i = 0; i < N; i++) step();
